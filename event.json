@@ -33,6 +33,138 @@
              "description":"Wind Surfing",
              "quantity":1,
              "cost":2000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
+         },
+         {
+            "name": "RYA Start Sailing",
+            "description": "Sailing",
+            "quantity": 2,
+            "cost": 6000
+         },
+         {
+            "name": "Starter session",
+            "description": "Wind Surfing",
+            "quantity": 1,
+            "cost": 2000
           }
        ],
        "subtotal":8000,

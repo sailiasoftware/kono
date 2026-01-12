@@ -177,31 +177,57 @@ function generateCustomerInformation(doc, invoice, expiryDateObject, currencySym
 }
 
 function generateInvoiceTable(doc, invoice, currencySymbol) {
-    // Generates the invoice table and the returns the y position of the end of the table
+    // Generates the invoice table and returns the y position of the end of the table.
+    // Handles pagination when the content exceeds the available space on the page.
 
-    let i;
-    const invoiceTableTop = 330;
+    const firstPageTableTop = 330;
+    const subsequentPageTableTop = 100;
+    const rowHeight = 30;
 
-    doc.font("Helvetica-Bold");
-    generateTableRow(
-        doc,
-        invoiceTableTop,
-        "Item",
-        "Description",
-        "Unit Cost",
-        "Quantity",
-        "Line Total"
-    );
-    generateHrLine(doc, invoiceTableTop + 20);
-    doc.font("Helvetica");
+    function getBottomLimit() {
+        // Reserve some space at the bottom of the page for any extra content (e.g. footer / button).
+        const bottomMargin = doc.page.margins && doc.page.margins.bottom ? doc.page.margins.bottom : 50;
+        return doc.page.height - bottomMargin - 80;
+    }
 
-    for (i = 0; i < invoice.products.length; i++) {
-        const product = invoice.products[i];
-        product.quantity = product.quantity || 1;
-        const position = invoiceTableTop + (i + 1) * 30;
+    function drawTableHeader(y) {
+        doc.font("Helvetica-Bold");
         generateTableRow(
             doc,
-            position,
+            y,
+            "Item",
+            "Description",
+            "Unit Cost",
+            "Quantity",
+            "Line Total"
+        );
+        generateHrLine(doc, y + 20);
+        doc.font("Helvetica");
+    }
+
+    let currentY = firstPageTableTop;
+    drawTableHeader(currentY);
+
+    const products = invoice.products || [];
+    for (let i = 0; i < products.length; i++) {
+        const product = products[i];
+        product.quantity = product.quantity || 1;
+
+        const bottomLimit = getBottomLimit();
+        // Next row position
+        let nextRowY = currentY + rowHeight;
+
+        // If we would go beyond the page, create a new page and re-draw the header
+        if (nextRowY + rowHeight > bottomLimit) {
+            doc.addPage();
+            currentY = subsequentPageTableTop;
+            drawTableHeader(currentY);
+            nextRowY = currentY + rowHeight;
+        }
+
+        generateTableRow(
+            doc,
+            nextRowY,
             limitTextLength(doc, product.name, 170),
             limitTextLength(doc, product.description, 100),
             formatCurrency(product.cost / product.quantity, currencySymbol),
@@ -209,13 +235,23 @@ function generateInvoiceTable(doc, invoice, currencySymbol) {
             formatCurrency(product.cost, currencySymbol)
         );
 
-        generateHrLine(doc, position + 20);
+        generateHrLine(doc, nextRowY + 20);
+        currentY = nextRowY;
     }
 
-    let totalPayable = invoice.subtotal - invoice.discount;
-    let vatAmount = totalPayable - (totalPayable/(1+invoice.taxRate)); // VAT amount calculated from the total payable (VAT inclusive)
+    const totalPayable = invoice.subtotal - invoice.discount;
+    const vatAmount = invoice.taxRate
+        ? totalPayable - (totalPayable / (1 + invoice.taxRate)) // VAT amount calculated from the total payable (VAT inclusive)
+        : 0;
 
-    position = invoiceTableTop + (i + 1) * 30;
+    // Ensure there is enough space for the totals block; if not, move to a new page
+    const totalsBlockRequiredHeight = invoice.taxRate ? rowHeight * 4 : rowHeight * 3;
+    if (currentY + totalsBlockRequiredHeight > getBottomLimit()) {
+        doc.addPage();
+        currentY = subsequentPageTableTop;
+    }
+
+    let position = currentY + rowHeight;
     generateTableRow(
         doc,
         position,
@@ -245,7 +281,7 @@ function generateInvoiceTable(doc, invoice, currencySymbol) {
             "",
             "",
             "",
-            `VAT (${invoice.taxRate*100}%)`,
+            `VAT (${invoice.taxRate * 100}%)`,
             formatCurrency(vatAmount, currencySymbol)
         );
     }
@@ -270,7 +306,14 @@ function generatePayNowButton(doc, y, docParams) {
     const buttonWidth = 75;
     const buttonHeight = 25;
     const buttonX = (doc.page.width - buttonWidth - 50); // Calculate the x position of the button
-    const buttonY = y;
+    // Ensure the button is not drawn off the bottom of the page
+    const bottomMargin = doc.page.margins && doc.page.margins.bottom ? doc.page.margins.bottom : 50;
+    const bottomLimit = doc.page.height - bottomMargin - buttonHeight - 20;
+    let buttonY = y;
+    if (buttonY > bottomLimit) {
+        doc.addPage();
+        buttonY = 100;
+    }
     const cornerRadius = 10; // Add this line to define the corner radius
     doc.roundedRect(buttonX, buttonY, buttonWidth, buttonHeight, cornerRadius).fillAndStroke(docParams.accentColour, docParams.accentColour);
     const linkUrl = docParams.paynowLink;
@@ -299,12 +342,19 @@ function generateFooter(doc, docParams, expiryDateObject) {
         });
         footerText = "This document will become void if not paid by: " + dateString;
     }
+    if (!footerText) {
+        return;
+    }
+
+    const bottomMargin = doc.page.margins && doc.page.margins.bottom ? doc.page.margins.bottom : 50;
+    const footerY = doc.page.height - bottomMargin - 20;
+
     doc
         .fontSize(10)
         .text(
             footerText,
             50,
-            780, {
+            footerY, {
                 align: "center",
                 width: 500
             }
