@@ -74,7 +74,7 @@ exports.handler = async function (event) {
     const base64PDF = await createInvoice(body);
     console.log(base64PDF);
     
-    const key = generateS3Key(body.invoice_nr);
+    const key = generateS3Key(body.invoice_nr + '_' + Math.random().toString(36).substring(2, 15)); // Generate a unique key using invoice number and random string
     const s3Response = await saveToS3(BUCKET, key, base64PDF);
 
     return {
