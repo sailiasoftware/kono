@@ -1,4 +1,5 @@
 # Lambda Receipt and Invoice PDF Generator
+Maintained by [Sailia](https://sailia.com), booking software for activity and experience businesses.
 
 This is a Lambda function that is used to generate PDF documents for receipts and invoices. The function is to be triggered by an API gateway POST request.
 If the url to the company logo is invalid (or there is some other issue getting the logo) then the company name will be used instead.
