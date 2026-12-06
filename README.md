@@ -30,7 +30,8 @@ If the url to the company logo is invalid (or there is some other issue getting 
             "name":"RYA Start Sailing",
             "description":"Sailing",
             "quantity":2,
-            "cost":6000  // This is the total cost for the product (i.e. NOT UNIT PRICE)
+            "cost":6000,  // The total cost for the product
+            "vat": { "rate": 20, "amount": 1000 }
         },
         {
             "name":"Starter session",
@@ -51,10 +52,19 @@ If the url to the company logo is invalid (or there is some other issue getting 
     "paynowLink": "www.example.com",   // (optional). Link to payment. If present, a blue 'Pay Now' button will appear on the invoice
                                       // If set to '#', the button will appear but will not be active. This is for display purposes,
     "expiry": "2024-03-22",  // YYYY-MM-DD
+    "vatBreakdown": [
+        { "rate": 5, "amount": 95 },
+        { "rate": 20, "amount": 1175 }
+    ],
     "taxRate": 0.2,
     "taxNumber": "GB123456"
 }
 ```
+
+Each product may carry a `vat` object with its recorded rate and amount. The VAT column is shown when at least one product has either value.
+VAT rates are percentages and amounts are in minor currency units. A missing rate or amount in a product VAT object is represented by `null`.
+Use `null` for a rate that is unavailable and `[]` when there are no VAT rows to display.
+Requests without `vatBreakdown` use the optional legacy `taxRate` as a decimal fraction.
 
 ### Example response
 ```

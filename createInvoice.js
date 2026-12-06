@@ -57,8 +57,27 @@ async function createInvoice(docParams) {
 
     generateTopAccent(doc, 7, docParams.accentColour);
     await generateHeader(doc, docParams);
-    generateCustomerInformation(doc, docParams, expiryDateObject, currencySymbol, invoiceDateObject);
-    const invoiceTableEndPosition = generateInvoiceTable(doc, docParams, currencySymbol);
+    const customerInformationEndPosition = generateCustomerInformation(
+        doc,
+        docParams,
+        expiryDateObject,
+        currencySymbol,
+        invoiceDateObject
+    );
+    const customerNoteEndPosition = generateCustomerNote(
+        doc,
+        customerInformationEndPosition + 20,
+        docParams.customerNote
+    );
+    const invoiceTableTop = customerNoteEndPosition === null
+        ? 330
+        : customerNoteEndPosition + 30;
+    const invoiceTableEndPosition = generateInvoiceTable(
+        doc,
+        docParams,
+        currencySymbol,
+        invoiceTableTop
+    );
     if (showPayNowButton) {
         generatePayNowButton(doc, invoiceTableEndPosition + 30, docParams);
     }
@@ -174,15 +193,24 @@ function generateCustomerInformation(doc, invoice, expiryDateObject, currencySym
 
     let sectionEndY = Math.max(customerInformationTop + 75, nextLineY);
     generateHrLine(doc, sectionEndY);
+    return sectionEndY;
 }
 
-function generateInvoiceTable(doc, invoice, currencySymbol) {
+function generateInvoiceTable(doc, invoice, currencySymbol, firstPageTableTop = 330) {
     // Generates the invoice table and returns the y position of the end of the table.
     // Handles pagination when the content exceeds the available space on the page.
 
-    const firstPageTableTop = 330;
     const subsequentPageTableTop = 100;
     const rowHeight = 30;
+    const products = Array.isArray(invoice.products) ? invoice.products : [];
+    const lineVatLabels = products.map(product => formatLineVat(product.vat, currencySymbol));
+    const showLineVat = lineVatLabels.some(Boolean);
+    const totalPayable = invoice.subtotal - invoice.discount;
+    const vatRows = getVatRows(invoice, totalPayable);
+
+    // Ensure there is enough space for the totals block; if not, move to a new page
+    const totalsSpacing = 15;
+    const totalsBlockRequiredHeight = 2 * rowHeight + (vatRows.length + 2) * totalsSpacing;
 
     function getBottomLimit() {
         // Reserve some space at the bottom of the page for any extra content (e.g. footer / button).
@@ -199,16 +227,23 @@ function generateInvoiceTable(doc, invoice, currencySymbol) {
             "Description",
             "Unit Cost",
             "Quantity",
-            "Line Total"
+            "Line Total",
+            showLineVat ? "VAT" : null
         );
         generateHrLine(doc, y + 20);
         doc.font("Helvetica");
     }
 
     let currentY = firstPageTableTop;
+    const initialRequiredHeight = products.length > 0
+        ? rowHeight * 2
+        : totalsBlockRequiredHeight;
+    if (currentY + initialRequiredHeight > getBottomLimit()) {
+        doc.addPage();
+        currentY = subsequentPageTableTop;
+    }
     drawTableHeader(currentY);
 
-    const products = invoice.products || [];
     for (let i = 0; i < products.length; i++) {
         const product = products[i];
         product.quantity = product.quantity || 1;
@@ -228,24 +263,18 @@ function generateInvoiceTable(doc, invoice, currencySymbol) {
         generateTableRow(
             doc,
             nextRowY,
-            limitTextLength(doc, product.name, 170),
-            limitTextLength(doc, product.description, 100),
+            product.name,
+            product.description,
             formatCurrency(product.cost / product.quantity, currencySymbol),
             product.quantity,
-            formatCurrency(product.cost, currencySymbol)
+            formatCurrency(product.cost, currencySymbol),
+            showLineVat ? lineVatLabels[i] : null
         );
 
         generateHrLine(doc, nextRowY + 20);
         currentY = nextRowY;
     }
 
-    const totalPayable = invoice.subtotal - invoice.discount;
-    const vatAmount = invoice.taxRate
-        ? totalPayable - (totalPayable / (1 + invoice.taxRate)) // VAT amount calculated from the total payable (VAT inclusive)
-        : 0;
-
-    // Ensure there is enough space for the totals block; if not, move to a new page
-    const totalsBlockRequiredHeight = invoice.taxRate ? rowHeight * 4 : rowHeight * 3;
     if (currentY + totalsBlockRequiredHeight > getBottomLimit()) {
         doc.addPage();
         currentY = subsequentPageTableTop;
@@ -262,7 +291,7 @@ function generateInvoiceTable(doc, invoice, currencySymbol) {
         formatCurrency(invoice.subtotal, currencySymbol)
     );
 
-    position += 15;
+    position += totalsSpacing;
     generateTableRow(
         doc,
         position,
@@ -273,20 +302,24 @@ function generateInvoiceTable(doc, invoice, currencySymbol) {
         formatCurrency(invoice.discount, currencySymbol)
     );
 
-    if (invoice.taxRate) {
-        position += 15;
+    for (const { rate, amount } of vatRows) {
+        position += totalsSpacing;
+        if (position + totalsSpacing + rowHeight > getBottomLimit()) {
+            doc.addPage();
+            position = subsequentPageTableTop;
+        }
         generateTableRow(
             doc,
             position,
             "",
             "",
             "",
-            `VAT (${invoice.taxRate * 100}%)`,
-            formatCurrency(vatAmount, currencySymbol)
+            rate === null ? "VAT" : `VAT (${rate}%)`,
+            formatCurrency(amount, currencySymbol)
         );
     }
 
-    position += 15;
+    position += totalsSpacing;
     doc.font("Helvetica-Bold");
     generateTableRow(
         doc,
@@ -294,12 +327,126 @@ function generateInvoiceTable(doc, invoice, currencySymbol) {
         "",
         "",
         "",
-        "Total" + (invoice.taxRate ? " Incl. VAT" : ""),
+        "Total" + (vatRows.length ? " Incl. VAT" : ""),
         formatCurrency(totalPayable, currencySymbol)
     );
     doc.font("Helvetica");
 
     return position;
+}
+
+function getVatRows(invoice, totalPayable) {
+    if (Array.isArray(invoice.vatBreakdown)) {
+        return invoice.vatBreakdown.filter(row => row &&
+            (row.rate === null || Number.isFinite(row.rate)) && Number.isSafeInteger(row.amount)
+        );
+    }
+    if (!invoice.taxRate) {
+        return [];
+    }
+
+    return [{
+        rate: invoice.taxRate * 100,
+        amount: totalPayable - totalPayable / (1 + invoice.taxRate),
+    }];
+}
+
+function formatLineVat(vat, currencySymbol) {
+    const rate = Number.isFinite(vat?.rate) ? `${vat.rate}%` : '';
+    if (!Number.isSafeInteger(vat?.amount)) {
+        return rate;
+    }
+    const amount = formatCurrency(vat.amount, currencySymbol);
+    return rate ? `${amount} (${rate})` : amount;
+}
+
+function generateCustomerNote(doc, y, customerNote) {
+    if (typeof customerNote !== "string" || !customerNote.trim()) {
+        return null;
+    }
+
+    const note = customerNote.trim();
+    const noteWidth = 500;
+    const lineGap = 2;
+    const bottomMargin = doc.page.margins && doc.page.margins.bottom ? doc.page.margins.bottom : 50;
+    const bottomLimit = doc.page.height - bottomMargin - 80;
+
+    doc.font("Helvetica").fontSize(10);
+    const labelHeight = doc.heightOfString("Note:", { width: noteWidth });
+    const minimumBlockHeight = labelHeight + 5 + doc.currentLineHeight() + lineGap;
+
+    let noteY = y;
+    if (noteY + minimumBlockHeight > bottomLimit) {
+        doc.addPage();
+        noteY = 100;
+    }
+
+    doc
+        .font("Helvetica-Bold")
+        .text("Note:", 50, noteY, { width: noteWidth })
+        .font("Helvetica");
+
+    let remainingNote = note;
+    let textY = doc.y + 5;
+
+    while (remainingNote) {
+        const availableHeight = bottomLimit - textY;
+        const { textToDraw, remainingText } = splitTextToFit(
+            doc,
+            remainingNote,
+            noteWidth,
+            availableHeight,
+            lineGap
+        );
+
+        doc.text(textToDraw, 50, textY, {
+            width: noteWidth,
+            lineGap
+        });
+
+        remainingNote = remainingText;
+        if (remainingNote) {
+            doc.addPage();
+            textY = 100;
+        }
+    }
+
+    return doc.y;
+}
+
+function splitTextToFit(doc, text, width, height, lineGap) {
+    const textOptions = { width, lineGap };
+    if (doc.heightOfString(text, textOptions) <= height) {
+        return { textToDraw: text, remainingText: "" };
+    }
+
+    let lowerBound = 1;
+    let upperBound = text.length;
+    let fittingLength = 1;
+
+    while (lowerBound <= upperBound) {
+        const midpoint = Math.floor((lowerBound + upperBound) / 2);
+        const candidate = text.slice(0, midpoint);
+
+        if (doc.heightOfString(candidate, textOptions) <= height) {
+            fittingLength = midpoint;
+            lowerBound = midpoint + 1;
+        } else {
+            upperBound = midpoint - 1;
+        }
+    }
+
+    if (fittingLength < text.length) {
+        const lastWhitespace = text.slice(0, fittingLength).search(/\s+\S*$/);
+        if (lastWhitespace > 0) {
+            fittingLength = lastWhitespace;
+        }
+    }
+
+    return {
+        textToDraw: text.slice(0, fittingLength).trimEnd(),
+        remainingText: text.slice(fittingLength).trimStart()
+    };
 }
 
 function generatePayNowButton(doc, y, docParams) {
@@ -385,23 +532,28 @@ function generateTableRow(
     description,
     unitCost,
     quantity,
-    lineTotal
+    lineTotal,
+    lineVat = null
 ) {
+    const showLineVat = lineVat !== null;
+    const nameWidth = showLineVat ? 122 : 170;
+    const descriptionWidth = showLineVat ? 75 : 100;
     doc
         .fontSize(10)
-        .text(name, 50, y)
-        .text(description, 230, y)
-        .text(unitCost, 290, y, {
-            width: 90,
+        .text(limitTextLength(doc, name ?? "", nameWidth), 50, y)
+        .text(limitTextLength(doc, description ?? "", descriptionWidth), showLineVat ? 180 : 230, y)
+        .text(unitCost, showLineVat ? 260 : 290, y, {
+            width: showLineVat ? 73 : 90,
             align: "right"
         })
-        .text(quantity, 370, y, {
-            width: 90,
-            align: "right"
-        })
-        .text(lineTotal, 0, y, {
+        .text(quantity, showLineVat ? 340 : 370, y, {
+            width: showLineVat ? 41 : 90,
             align: "right"
         });
+    if (showLineVat) {
+        doc.text(lineVat, 388, y, { width: 90, align: "right" });
+    }
+    doc.text(lineTotal, 0, y, { align: "right" });
 }
 
 function limitTextLength(doc, text, width) {
@@ -413,7 +565,6 @@ function limitTextLength(doc, text, width) {
     while (textWidth + widthOfDots > width) {
         text = text.slice(0, -1);
         textWidth = doc.widthOfString(text);
-        console.log(text + ' ' + (textWidth + widthOfDots));
     }
     text += '...';
     return text;
